@@ -12,11 +12,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gotd/td/constant"
 	"github.com/joho/godotenv"
 	"github.com/kelseyhightower/envconfig"
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 )
+
+const Version = "3.2.0-Pro"
 
 var ValueOf = &config{}
 
@@ -38,19 +41,23 @@ func (au *allowedUsers) Decode(value string) error {
 }
 
 type config struct {
-	ApiID          int32        `envconfig:"API_ID" required:"true"`
-	ApiHash        string       `envconfig:"API_HASH" required:"true"`
-	BotToken       string       `envconfig:"BOT_TOKEN" required:"true"`
-	LogChannelID   int64        `envconfig:"LOG_CHANNEL" required:"true"`
-	Dev            bool         `envconfig:"DEV" default:"false"`
-	Port           int          `envconfig:"PORT" default:"8080"`
-	Host           string       `envconfig:"HOST" default:""`
-	HashLength     int          `envconfig:"HASH_LENGTH" default:"6"`
-	UseSessionFile bool         `envconfig:"USE_SESSION_FILE" default:"true"`
-	UserSession    string       `envconfig:"USER_SESSION"`
-	UsePublicIP    bool         `envconfig:"USE_PUBLIC_IP" default:"false"`
-	AllowedUsers   allowedUsers `envconfig:"ALLOWED_USERS"`
-	MultiTokens    []string
+	ApiID           int32        `envconfig:"API_ID" required:"true"`
+	ApiHash         string       `envconfig:"API_HASH" required:"true"`
+	BotToken        string       `envconfig:"BOT_TOKEN" required:"true"`
+	LogChannelID    int64        `envconfig:"LOG_CHANNEL" required:"true"`
+	Dev             bool         `envconfig:"DEV" default:"false"`
+	Port            int          `envconfig:"PORT" default:"8080"`
+	Host            string       `envconfig:"HOST" default:""`
+	HashLength      int          `envconfig:"HASH_LENGTH" default:"6"`
+	UseSessionFile  bool         `envconfig:"USE_SESSION_FILE" default:"true"`
+	UserSession     string       `envconfig:"USER_SESSION"`
+	UsePublicIP     bool         `envconfig:"USE_PUBLIC_IP" default:"false"`
+	AllowedUsers    allowedUsers `envconfig:"ALLOWED_USERS"`
+	MultiTokens     []string
+	AdminID         int64  `envconfig:"ADMIN_ID" required:"true"`
+	ForceChannel    string `envconfig:"FORCE_CHANNEL" required:"true"`
+	ForceChannelURL string `envconfig:"FORCE_CHANNEL_URL"`
+	ForceChannelID  int64  `ignored:"true"`
 
 	// stream specific config
 	StreamConcurrency int `envconfig:"STREAM_CONCURRENCY" default:"4"`
@@ -60,6 +67,29 @@ type config struct {
 }
 
 var botTokenRegex = regexp.MustCompile(`MULTI\_TOKEN\d+=(.*)`)
+
+var channelName = regexp.MustCompile(`^@[a-zA-Z][a-zA-Z0-9_]{0,31}$`)
+var channelLink = regexp.MustCompile(`^https://t\.me/(?:\+|joinchat/)?[a-zA-Z0-9_-]+$`)
+
+func (c *config) validatePro() error {
+	if !constant.TDLibPeerID(c.AdminID).IsUser() {
+		return errors.New("ADMIN_ID 必须是管理员的 Telegram 数字用户 ID")
+	}
+	c.ForceChannel = strings.TrimSpace(c.ForceChannel)
+	if channelName.MatchString(c.ForceChannel) {
+		c.ForceChannelURL = "https://t.me/" + c.ForceChannel[1:]
+		return nil
+	}
+	id, err := strconv.ParseInt(c.ForceChannel, 10, 64)
+	if err != nil || !constant.TDLibPeerID(id).IsChannel() {
+		return errors.New("FORCE_CHANNEL 请填写 @频道用户名 或 -100 开头的频道 ID")
+	}
+	c.ForceChannelID = constant.TDLibPeerID(id).ToPlain()
+	if !channelLink.MatchString(c.ForceChannelURL) {
+		return errors.New("使用数字频道 ID 时须设置 FORCE_CHANNEL_URL 为 https://t.me/ 加入链接")
+	}
+	return nil
+}
 
 func (c *config) loadFromEnvFile(log *zap.Logger) {
 	envPath := filepath.Clean("fsb.env")
@@ -82,6 +112,9 @@ func SetFlagsFromConfig(cmd *cobra.Command) {
 	cmd.Flags().String("api-hash", ValueOf.ApiHash, "Telegram API Hash")
 	cmd.Flags().String("bot-token", ValueOf.BotToken, "Telegram Bot Token")
 	cmd.Flags().Int64("log-channel", ValueOf.LogChannelID, "Telegram Log Channel ID")
+	cmd.Flags().Int64("admin-id", 0, "超级管理员 Telegram 用户 ID")
+	cmd.Flags().String("force-channel", "", "必须关注的 @频道用户名 或 -100 开头的频道 ID")
+	cmd.Flags().String("force-channel-url", "", "数字频道 ID 对应的 https://t.me/ 加入链接")
 	cmd.Flags().Bool("dev", ValueOf.Dev, "Enable development mode")
 	cmd.Flags().IntP("port", "p", ValueOf.Port, "Server port")
 	cmd.Flags().String("host", ValueOf.Host, "Server host that will be included in links")
@@ -109,9 +142,11 @@ func (c *config) loadConfigFromArgs(log *zap.Logger, cmd *cobra.Command) {
 	if botToken != "" {
 		os.Setenv("BOT_TOKEN", botToken)
 	}
-	logChannelID, _ := cmd.Flags().GetString("log-channel")
-	if logChannelID != "" {
-		os.Setenv("LOG_CHANNEL", logChannelID)
+	for _, name := range []string{"log-channel", "admin-id", "force-channel", "force-channel-url"} {
+		if cmd.Flags().Changed(name) {
+			key := strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+			os.Setenv(key, cmd.Flags().Lookup(name).Value.String())
+		}
 	}
 	dev, _ := cmd.Flags().GetBool("dev")
 	if dev {
@@ -171,6 +206,9 @@ func (c *config) setupEnvVars(log *zap.Logger, cmd *cobra.Command) {
 	if err != nil {
 		log.Fatal("Error while parsing env variables", zap.Error(err))
 	}
+	if err := c.validatePro(); err != nil {
+		log.Fatal("Pro 配置错误", zap.Error(err))
+	}
 	var ipBlocked bool
 	ip, err := getIP(c.UsePublicIP)
 	if err != nil {
@@ -202,7 +240,7 @@ func Load(log *zap.Logger, cmd *cobra.Command) {
 	log = log.Named("Config")
 	defer log.Info("Loaded config")
 	ValueOf.setupEnvVars(log, cmd)
-	ValueOf.LogChannelID = int64(stripInt(log, int(ValueOf.LogChannelID)))
+	ValueOf.LogChannelID = storageChannelID(ValueOf.LogChannelID)
 	if ValueOf.HashLength == 0 {
 		log.Sugar().Info("HASH_LENGTH can't be 0, defaulting to 6")
 		ValueOf.HashLength = 6
@@ -286,20 +324,16 @@ func checkIfIpAccessible(ip string) bool {
 	return true
 }
 
-func stripInt(log *zap.Logger, a int) int {
-	strA := strconv.Itoa(abs(a))
-	lastDigits := strings.Replace(strA, "100", "", 1)
-	result, err := strconv.Atoi(lastDigits)
-	if err != nil {
-		log.Sugar().Fatalln(err)
-		return 0
+// Accept plain MTProto IDs and marked Telegram IDs with either sign.
+func storageChannelID(id int64) int64 {
+	if id > 0 && constant.TDLibPeerID(-id).IsChannel() {
+		id = -id
 	}
-	return result
-}
-
-func abs(x int) int {
-	if x < 0 {
-		return -x
+	if peer := constant.TDLibPeerID(id); peer.IsChannel() {
+		return peer.ToPlain()
 	}
-	return x
+	if id < 0 {
+		return -id
+	}
+	return id
 }

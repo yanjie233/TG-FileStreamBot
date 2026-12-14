@@ -25,6 +25,9 @@ fsb.env
 *.session*
 sessons/
 
+# Pro user activity and access control
+fsb-*.db*
+
 # build folder
 dist/
 

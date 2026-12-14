@@ -47,7 +47,10 @@ func StartClient(log *zap.Logger) (*gotgproto.Client, error) {
 		if result.err != nil {
 			return nil, result.err
 		}
-		commands.Load(log, result.client.Dispatcher)
+		if err := commands.Load(log, result.client); err != nil {
+			result.client.Stop()
+			return nil, err
+		}
 		log.Info("客户端已启动", zap.String("username", result.client.Self.Username))
 		Bot = result.client
 		return result.client, nil

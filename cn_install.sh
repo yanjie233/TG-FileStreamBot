@@ -12,7 +12,9 @@ CONFIG_FILE="${INSTALL_DIR}/fsb.env"
 LOG_DIR="/var/log/fsb"
 SERVICE_NAME="fsb"
 REPO="yanjie233/TG-FileStreamBot"
-GITHUB_API="https://api.github.com/repos/${REPO}/releases/latest"
+PRO_TAG="3.2.0-Pro"
+STANDARD_TAG="3.2.0"
+RELEASE_TAG=""
 
 # 运行时检测
 DISTRO=""
@@ -95,35 +97,6 @@ download_file() {
     return 1
 }
 
-download_api() {
-    local url="$1"
-    local output="$2"
-    local retries=3
-    local attempt=0
-
-    while (( attempt < retries )); do
-        if [[ "$DOWNLOADER" == "curl" ]]; then
-            if curl -fsSL --connect-timeout 15 --retry 2 \
-                -H "Accept: application/vnd.github.v3+json" \
-                -o "$output" "$url"; then
-                return 0
-            fi
-        else
-            if wget -q --timeout=15 --tries=2 \
-                --header="Accept: application/vnd.github.v3+json" \
-                -O "$output" "$url"; then
-                return 0
-            fi
-        fi
-        attempt=$((attempt + 1))
-        if (( attempt < retries )); then
-            warn "API 请求失败，${attempt}/${retries} 次重试..."
-            sleep 2
-        fi
-    done
-    return 1
-}
-
 cleanup() {
     for f in "${TMPFILES[@]}"; do
         rm -rf "$f" 2>/dev/null || true
@@ -131,26 +104,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mktempdir() {
-    local dir
-    dir=$(mktemp -d)
-    TMPFILES+=("$dir")
-    echo "$dir"
-}
-
 prompt_input() {
     local msg="$1"
     local default="${2:-}"
     local result
 
     if [[ -n "$default" ]]; then
-        echo -en "${CYAN}${msg}${NC} [${DIM}${default}${NC}]: "
+        printf '%b%s%b [%b%s%b]: ' "$CYAN" "$msg" "$NC" "$DIM" "$default" "$NC" >&2
     else
-        echo -en "${CYAN}${msg}${NC}: "
+        printf '%b%s%b: ' "$CYAN" "$msg" "$NC" >&2
     fi
 
     read -r result < /dev/tty
-    echo "${result:-$default}"
+    printf '%s\n' "${result:-$default}"
 }
 
 prompt_confirm() {
@@ -269,87 +235,39 @@ get_current_version() {
 #  版本获取
 # ============================================================
 
-get_latest_version() {
-    local tmpdir
-    tmpdir=$(mktempdir)
-    local api_resp="${tmpdir}/api.json"
-
-    info "正在获取最新版本信息..."
-    if ! download_api "$GITHUB_API" "$api_resp"; then
-        error "无法连接 GitHub API，请检查网络"
-        return 1
+# Select a published release, never switch an existing ordinary installation to Pro on update.
+select_release() {
+    local choice="${FSB_EDITION:-}"
+    if [[ -z "$choice" ]]; then
+        case "$CURRENT_VERSION" in
+            *-Pro) choice=pro ;;
+            ?*) choice=standard ;;
+            *)
+                info "1) ${PRO_TAG} 管理版（需管理员 ID、关注频道）"
+                info "2) ${STANDARD_TAG} 普通版（无管理功能）"
+                choice=$(prompt_input "选择版本" "1")
+                ;;
+        esac
     fi
-
-    local tag
-    tag=$(grep -m1 '"tag_name"' "$api_resp" | sed -E 's/.*"tag_name":\s*"([^"]+)".*/\1/' || true)
-
-    if [[ -z "$tag" ]]; then
-        error "无法解析版本号"
-        return 1
-    fi
-
-    echo "$tag"
+    case "$choice" in
+        1|pro) RELEASE_TAG="$PRO_TAG" ;;
+        2|standard) RELEASE_TAG="$STANDARD_TAG" ;;
+        *) error "请选择 1 或 2，或设置 FSB_EDITION=pro / standard"; return 1 ;;
+    esac
 }
-
-get_release_asset_url() {
-    local asset_name="$1"
-    local tmpdir
-    tmpdir=$(mktempdir)
-    local api_resp="${tmpdir}/api.json"
-
-    if ! download_api "$GITHUB_API" "$api_resp"; then
-        error "无法获取发布信息"
-        return 1
-    fi
-    # 更稳健的解析：先定位 name 行号，再在接下来的几行内查找 browser_download_url
-    local line_no
-    line_no=$(grep -n -m1 "\"name\": \"${asset_name}\"" "$api_resp" | cut -d: -f1 || true)
-    if [[ -n "$line_no" ]]; then
-        local url
-        url=$(sed -n "${line_no},$((line_no+20))p" "$api_resp" | grep -m1 '"browser_download_url"' | sed -E 's/.*"browser_download_url": *"([^"]+)".*/\1/' || true)
-        if [[ -n "$url" ]]; then
-            echo "$url"
-            return 0
-        fi
-    fi
-
-    # 兜底：尝试全文件搜索（兼容单行或不同格式）
-    grep -oE '"browser_download_url": *"[^"]+"' "$api_resp" | sed -E 's/"browser_download_url": *"([^"]+)"/\1/' | while read -r u; do
-        # 若 URL 中包含 asset_name 则返回
-        if [[ "$u" == *"${asset_name}"* ]]; then
-            echo "$u"
-            return 0
-        fi
-    done
-
-    return 0
-}
-
-# ============================================================
-#  二进制安装/更新
-# ============================================================
 
 install_binary() {
     header "安装 TG-FileStreamBot"
-
-    local version
-    version=$(get_latest_version) || return 1
-    info "最新版本: ${BOLD}${version}${NC}"
-
+    select_release || return 1
+    local version="$RELEASE_TAG"
     local binary_name="fsb-linux-${ARCH}"
-    local url
-    url=$(get_release_asset_url "$binary_name") || return 1
-
-    if [[ -z "$url" ]]; then
-        error "未找到对应的发布资源: ${binary_name}"
-        return 1
-    fi
-
+    local url="https://github.com/${REPO}/releases/download/${version}/${binary_name}"
     info "系统架构: ${ARCH}"
     info "下载地址: ${url}"
 
     local tmpdir
-    tmpdir=$(mktempdir)
+    tmpdir=$(mktemp -d)
+    TMPFILES+=("$tmpdir")
     local tmpfile="${tmpdir}/${binary_name}"
 
     info "正在下载二进制文件..."
@@ -361,9 +279,10 @@ install_binary() {
     chmod +x "$tmpfile"
 
     # 验证二进制可执行
-    if ! "$tmpfile" --version &>/dev/null; then
-        # 有些版本不支持 --version，尝试不带参数运行会阻塞，跳过验证
-        warn "无法验证二进制文件，继续安装..."
+    local reported
+    if ! reported=$("$tmpfile" --version 2>/dev/null) || [[ "$reported" != *"$version" ]]; then
+        error "无法验证所下载的二进制版本，保留原安装。"
+        return 1
     fi
 
     mkdir -p "$INSTALL_DIR"
@@ -375,6 +294,7 @@ install_binary() {
     fi
 
     mv -f "$tmpfile" "$BINARY_PATH"
+    get_current_version
     success "二进制文件已安装到 ${BINARY_PATH}"
     info "版本: ${version}"
 }
@@ -389,10 +309,6 @@ update_binary() {
     fi
 
     info "当前版本: ${CURRENT_VERSION}"
-
-    local latest
-    latest=$(get_latest_version) || return 1
-    info "最新版本: ${BOLD}${latest}${NC}"
 
     install_binary
 }
@@ -734,6 +650,7 @@ generate_config() {
 
     # 读取现有值作为默认值
     local def_api_id="" def_api_hash="" def_bot_token="" def_log_channel=""
+    local def_admin_id="" def_force_channel="" def_force_channel_url=""
     local def_port="8080" def_host="" def_hash_length="6"
     local def_use_session="true" def_use_public_ip="false" def_allowed_users=""
     local def_concurrency="4" def_buffer="8" def_timeout="30" def_retries="3"
@@ -743,6 +660,9 @@ generate_config() {
         def_api_hash=$(read_env_value "$CONFIG_FILE" "API_HASH")
         def_bot_token=$(read_env_value "$CONFIG_FILE" "BOT_TOKEN")
         def_log_channel=$(read_env_value "$CONFIG_FILE" "LOG_CHANNEL")
+        def_admin_id=$(read_env_value "$CONFIG_FILE" "ADMIN_ID")
+        def_force_channel=$(read_env_value "$CONFIG_FILE" "FORCE_CHANNEL")
+        def_force_channel_url=$(read_env_value "$CONFIG_FILE" "FORCE_CHANNEL_URL")
         def_port=$(read_env_value "$CONFIG_FILE" "PORT")
         def_host=$(read_env_value "$CONFIG_FILE" "HOST")
         def_hash_length=$(read_env_value "$CONFIG_FILE" "HASH_LENGTH")
@@ -756,7 +676,7 @@ generate_config() {
     fi
 
     # 必填项
-    local api_id api_hash bot_token log_channel
+    local api_id api_hash bot_token log_channel admin_id force_channel force_channel_url
     while true; do
         api_id=$(prompt_input "请输入 API_ID" "$def_api_id")
         [[ -n "$api_id" ]] && break
@@ -780,6 +700,36 @@ generate_config() {
         [[ -n "$log_channel" ]] && break
         error "LOG_CHANNEL 不能为空"
     done
+
+    if [[ "$CURRENT_VERSION" == *-Pro || -z "$CURRENT_VERSION" && "${FSB_EDITION:-pro}" == pro ]]; then
+        while true; do
+            admin_id=$(prompt_input "请输入超级管理员 Telegram 用户 ID（纯数字）" "$def_admin_id")
+            if [[ "$admin_id" =~ ^[1-9][0-9]*$ ]]; then
+                break
+            fi
+            error "管理员 ID 必须是正整数"
+        done
+
+        while true; do
+            force_channel=$(prompt_input "请输入必须加入的频道（@公开频道用户名，或 -100 开头的频道 ID）" "$def_force_channel")
+            if [[ "$force_channel" =~ ^@[a-zA-Z][a-zA-Z0-9_]{0,31}$ || "$force_channel" =~ ^-100[0-9]+$ ]]; then
+                break
+            fi
+            error "频道格式不正确"
+        done
+
+        if [[ "$force_channel" =~ ^@ ]]; then
+            force_channel_url="https://t.me/${force_channel#@}"
+        else
+            while true; do
+                force_channel_url=$(prompt_input "请输入该私有频道的加入链接（https://t.me/+...）" "$def_force_channel_url")
+                if [[ "$force_channel_url" =~ ^https://t\.me/(\+|joinchat/)[a-zA-Z0-9_-]+$ ]]; then
+                    break
+                fi
+                error "加入链接格式不正确"
+            done
+        fi
+    fi
 
     echo ""
     echo -e "${BOLD}[可选] 以下为可选配置（直接回车使用默认值）${NC}"
@@ -823,6 +773,8 @@ generate_config() {
     # 写入配置文件
     mkdir -p "$INSTALL_DIR"
 
+    touch "$CONFIG_FILE"
+    chmod 600 "$CONFIG_FILE"
     cat > "$CONFIG_FILE" << EOF
 # TG-FileStreamBot 配置文件
 # 生成时间: $(date '+%Y-%m-%d %H:%M:%S')
@@ -840,6 +792,11 @@ HASH_LENGTH=${hash_length}
 USE_SESSION_FILE=${use_session}
 USE_PUBLIC_IP=${use_public_ip}
 EOF
+
+    if [[ -n "${admin_id:-}" ]]; then
+        printf 'ADMIN_ID=%s\nFORCE_CHANNEL=%s\nFORCE_CHANNEL_URL=%s\n' \
+            "$admin_id" "$force_channel" "$force_channel_url" >> "$CONFIG_FILE"
+    fi
 
     if [[ -n "$host" ]]; then
         echo "HOST=${host}" >> "$CONFIG_FILE"
@@ -899,7 +856,7 @@ uninstall() {
     fi
 
     if [[ -d "$INSTALL_DIR" ]]; then
-        echo "  ${RED}●${NC} ${INSTALL_DIR}/ (二进制与配置)"
+        echo "  ${RED}●${NC} ${INSTALL_DIR}/ (二进制、配置、用户名单与统计数据库)"
         items_to_remove+=("install")
     fi
 
@@ -957,7 +914,7 @@ uninstall() {
 show_menu() {
     echo ""
     echo -e "${BOLD}========================================${NC}"
-    echo -e "${BOLD}  TG-FileStreamBot 管理工具 v1.2${NC}"
+    echo -e "${BOLD}  TG-FileStreamBot 管理工具 v1.3${NC}"
     echo -e "${BOLD}========================================${NC}"
 
     # 显示当前状态
@@ -983,7 +940,7 @@ show_menu() {
 
     if [[ "$installed" == "false" ]]; then
         # 未安装状态
-        echo "  1) 安装 FSB"
+        echo "  1) 安装 FSB（Pro / 普通版）"
         echo "  0) 退出"
     else
         # 已安装状态
@@ -1017,7 +974,7 @@ read_choice() {
 
     if [[ "$installed" == "false" ]]; then
         case "$choice" in
-            1) install_binary ;;
+            1) install_binary; post_install_prompt ;;
             0) echo ""; success "再见！"; exit 0 ;;
             *) warn "无效选择，请输入 0 或 1" ;;
         esac
@@ -1107,7 +1064,7 @@ cli_main() {
             echo "用法: $0 [命令]"
             echo ""
             echo "可用命令:"
-            echo "  install    安装 FSB"
+            echo "  install    安装 FSB（FSB_EDITION=pro 或 standard）"
             echo "  update     更新 FSB"
             echo "  config     配置 FSB"
             echo "  start      启动服务"

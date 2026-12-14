@@ -84,6 +84,6 @@ changelog:
 
 release:
   github:
-    owner: EverythingSuckz
+    owner: yanjie233
     name: TG-FileStreamBot
   prerelease: auto
