@@ -75,16 +75,17 @@ detect_downloader() {
 download_file() {
     local url="$1"
     local output="$2"
+    local connect_timeout=90
     local retries=3
     local attempt=0
 
     while (( attempt < retries )); do
         if [[ "$DOWNLOADER" == "curl" ]]; then
-            if curl -fsSL --connect-timeout 15 --retry 2 -o "$output" "$url"; then
+            if curl -fsSL --connect-timeout "$connect_timeout" --retry 2 -o "$output" "$url"; then
                 return 0
             fi
         else
-            if wget -q --timeout=15 --tries=2 -O "$output" "$url"; then
+            if wget -q --timeout="$connect_timeout" --tries=2 -O "$output" "$url"; then
                 return 0
             fi
         fi
@@ -914,7 +915,7 @@ uninstall() {
 show_menu() {
     echo ""
     echo -e "${BOLD}========================================${NC}"
-    echo -e "${BOLD}  TG-FileStreamBot 管理工具 v1.3${NC}"
+    echo -e "${BOLD}  TG-FileStreamBot 管理工具 v1.3.1${NC}"
     echo -e "${BOLD}========================================${NC}"
 
     # 显示当前状态
