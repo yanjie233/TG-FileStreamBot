@@ -13,6 +13,7 @@ LOG_DIR="/var/log/fsb"
 SERVICE_NAME="fsb"
 REPO="yanjie233/TG-FileStreamBot"
 PRO_TAG="3.2.0-Pro"
+ULTRA_TAG="3.2.0-Ultra"
 STANDARD_TAG="3.2.0"
 RELEASE_TAG=""
 
@@ -241,11 +242,13 @@ select_release() {
     local choice="${FSB_EDITION:-}"
     if [[ -z "$choice" ]]; then
         case "$CURRENT_VERSION" in
+            *-Ultra) choice=ultra ;;
             *-Pro) choice=pro ;;
             ?*) choice=standard ;;
             *)
                 info "1) ${PRO_TAG} 管理版（需管理员 ID、关注频道）"
                 info "2) ${STANDARD_TAG} 普通版（无管理功能）"
+                info "3) ${ULTRA_TAG} 深度管理版（测试，日/周限额、高级版与 CDK）"
                 choice=$(prompt_input "选择版本" "1")
                 ;;
         esac
@@ -253,7 +256,8 @@ select_release() {
     case "$choice" in
         1|pro) RELEASE_TAG="$PRO_TAG" ;;
         2|standard) RELEASE_TAG="$STANDARD_TAG" ;;
-        *) error "请选择 1 或 2，或设置 FSB_EDITION=pro / standard"; return 1 ;;
+        3|ultra) RELEASE_TAG="$ULTRA_TAG" ;;
+        *) error "请选择 1、2 或 3，或设置 FSB_EDITION=pro / standard / ultra"; return 1 ;;
     esac
 }
 
@@ -702,7 +706,7 @@ generate_config() {
         error "LOG_CHANNEL 不能为空"
     done
 
-    if [[ "$CURRENT_VERSION" == *-Pro || -z "$CURRENT_VERSION" && "${FSB_EDITION:-pro}" == pro ]]; then
+    if [[ "$CURRENT_VERSION" == *-Pro || "$CURRENT_VERSION" == *-Ultra || -z "$CURRENT_VERSION" && ( "${FSB_EDITION:-pro}" == pro || "${FSB_EDITION:-pro}" == ultra ) ]]; then
         while true; do
             admin_id=$(prompt_input "请输入超级管理员 Telegram 用户 ID（纯数字）" "$def_admin_id")
             if [[ "$admin_id" =~ ^[1-9][0-9]*$ ]]; then
@@ -941,7 +945,7 @@ show_menu() {
 
     if [[ "$installed" == "false" ]]; then
         # 未安装状态
-        echo "  1) 安装 FSB（Pro / 普通版）"
+        echo "  1) 安装 FSB（Pro / Ultra / 普通版）"
         echo "  0) 退出"
     else
         # 已安装状态
@@ -1065,7 +1069,7 @@ cli_main() {
             echo "用法: $0 [命令]"
             echo ""
             echo "可用命令:"
-            echo "  install    安装 FSB（FSB_EDITION=pro 或 standard）"
+            echo "  install    安装 FSB（FSB_EDITION=pro、standard 或 ultra）"
             echo "  update     更新 FSB"
             echo "  config     配置 FSB"
             echo "  start      启动服务"

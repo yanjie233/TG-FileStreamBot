@@ -15,7 +15,7 @@ func TestAboutMatchesLayoutAndCounts(t *testing.T) {
 	}
 	want := regexp.MustCompile(`^🤖 关于本机器人
 
-📌 版本: 3\.2\.0-Pro
+📌 版本: 3\.2\.0-Ultra
 
 📊 服务器状态
   CPU 核心数: [1-9][0-9]*

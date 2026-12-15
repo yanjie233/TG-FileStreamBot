@@ -8,8 +8,8 @@ import (
 	"go.uber.org/zap"
 )
 
-func TestProVersion(t *testing.T) {
-	const expected = "3.2.0-Pro"
+func TestUltraVersion(t *testing.T) {
+	const expected = "3.2.0-Ultra"
 	if rootCmd.Version != expected {
 		t.Errorf("CLI version %q, want %s", rootCmd.Version, expected)
 	}

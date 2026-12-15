@@ -3,6 +3,7 @@ package commands
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"EverythingSuckz/fsb/config"
 	"github.com/celestix/gotgproto/storage"
@@ -55,5 +56,8 @@ func TestVerifiedUploadForwardsToStorageAndReturnsLink(t *testing.T) {
 	}
 	if len(c.last().ReplyMarkup.(*tg.ReplyInlineMarkup).Rows[0].Buttons) != 2 {
 		t.Fatal("missing download or play button")
+	}
+	if daily, weekly, err := c.db.usage(2, time.Now()); err != nil || daily != 1 || weekly != 1 {
+		t.Fatalf("upload not counted: %d/%d %v", daily, weekly, err)
 	}
 }

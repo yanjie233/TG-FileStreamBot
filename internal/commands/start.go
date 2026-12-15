@@ -1,3 +1,21 @@
 package commands
 
-const welcome = "欢迎使用文件直链机器人！请发送文件、视频、图片或音频来生成直链。\n发送 /About 查看机器人和用户统计。"
+import "go.uber.org/zap"
+
+const greeting = "你好，欢迎使用TGFileBot，你可以将文件、图片、表情等发送给我，我将返回一个直链给你。"
+
+func startText(announcement string) string {
+	if announcement == "" {
+		return greeting
+	}
+	return greeting + " " + announcement
+}
+
+func (c *command) startMessage() string {
+	announcement, err := c.db.announcement()
+	if err != nil {
+		c.log.Warn("读取公告失败", zap.Error(err))
+		announcement = defaultAnnouncement
+	}
+	return startText(announcement)
+}

@@ -28,11 +28,11 @@
       
 ### 🛠️ 自动化一键安装
 
-**本版本带有管理功能，如不需要请安装3.2.0普通版。**
+**3.2.0-Ultra 是深度管理版（测试发布），主要面向公共机器人；如需简单管理请选择 3.2.0-Pro，自用或不需要管理功能请选择 3.2.0。**
 
-下载：[3.2.0-Pro 管理版](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0-Pro) · [3.2.0 普通版](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0)
+下载：[3.2.0-Ultra 深度管理版（测试）](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0-Ultra) · [3.2.0-Pro 管理版](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0-Pro) · [3.2.0 普通版](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0)
 
-Linux（Debian / Ubuntu / Alpine）可运行以下任一命令，选择安装 FSB，再选 `1` 管理版或 `2` 普通版：
+Linux（Debian / Ubuntu / Alpine）可运行以下任一命令，选择安装 FSB，再选 `1` Pro 管理版、`2` 普通版或 `3` Ultra 深度管理版：
 
 ```bash
 # 使用 curl 执行
@@ -43,7 +43,25 @@ curl -fsSL https://raw.githubusercontent.com/yanjie233/TG-FileStreamBot/main/cn_
 wget -qO- https://raw.githubusercontent.com/yanjie233/TG-FileStreamBot/main/cn_install.sh | bash
 ```
 
-脚本默认保留已安装的版本类型。切换版本时，请先备份 `/etc/fsb`，运行 `FSB_EDITION=pro bash cn_install.sh install` 或 `FSB_EDITION=standard bash cn_install.sh install`，检查配置后再启动。macOS 和 Windows 请从上方发布页面下载对应架构的二进制文件。
+脚本默认保留已安装的版本类型。切换版本时，请先备份 `/etc/fsb`，运行 `FSB_EDITION=pro bash cn_install.sh install`、`FSB_EDITION=standard bash cn_install.sh install` 或 `FSB_EDITION=ultra bash cn_install.sh install`，检查配置后再启动。macOS 和 Windows 请从上方发布页面下载对应架构的二进制文件。
+
+### Ultra 功能说明（3.2.0-Ultra，测试）
+
+Ultra 在 Pro 全部功能基础上新增日/周限额、用户组、高级版与兑换码机制：
+
+- **用户组**：免费版（默认）、高级版、管理员。高级版与管理员无限制，黑名单机制保持不变。
+- **日限额 / 周限额**：仅对免费版生效，默认 50 文件/日、500 文件/周，可在 `/admin` 管理面板中修改。超出后提示稍后再试，并引导使用 `/me` 或兑换码。
+- **`/me` 命令**：展示用户组、今日与本周的「已用/限额」（如 `3/50`）以及剩余可用文件数。消息下方附「🎟 兑换码」按钮，输入 8 位兑换码后按对应有效期开通高级版并解锁无限制。
+- **生成 CDK**：`/admin` 管理面板新增「🎟 生成 CDK」，可选择 7 天、15 天、30 天（默认 30 天），生成一次性 8 位高级版激活码。
+- **高级版管理**：管理面板可「授予高级版」（7/15/30 天，默认 30 天）、「移除高级版」和查看「高级版用户」。高级版到期自动回到免费版。
+- **公告内容**：管理面板「📝 修改公告」可修改 `/start` 回复中的 📢 公告文字，留空会被拒绝。
+- 限额、公告、高级版与 CDK 均保存在运行目录的 `fsb-<机器人ID>.db`，请与 `fsb.env` 一起备份。
+
+`/start` 默认回复：
+
+```text
+你好，欢迎使用TGFileBot，你可以将文件、图片、表情等发送给我，我将返回一个直链给你。 📢26.12.26:由于廉价的无限流量服务器的下线，目前找不到合适的廉价服务器，目前流量有限，为了保持更稳定的服务，现在加入日限额与周限额，目前定为50文件/日、500文件/周，如果后续还有更多的流量支持，可能会调整。
+```
 
 ### Pro 功能说明
 

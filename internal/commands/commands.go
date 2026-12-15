@@ -144,7 +144,7 @@ func (c *command) message(ctx *ext.Context, u *ext.Update) error {
 		return dispatcher.EndGroups
 	}
 	if supportedMedia(msg) {
-		return sendLink(ctx, u, id)
+		return c.handleMedia(ctx, u, id)
 	}
 	var name string
 	_, forwarded := msg.GetFwdFrom()
@@ -159,15 +159,27 @@ func (c *command) message(ctx *ext.Context, u *ext.Update) error {
 	case "/admin":
 		c.admin(ctx, id, role, "panel")
 	case "/cancel":
-		c.admin(ctx, id, role, "cancel")
+		c.dialog.set(id, adminStep{})
+		if isAdmin(role) {
+			c.reply(ctx, id, "操作已取消。", row(button("返回管理面板", "panel")))
+		} else {
+			c.reply(ctx, id, "操作已取消。")
+		}
 	case "/about":
 		c.about(ctx, id)
+	case "/me":
+		c.me(ctx, id)
 	case "/start":
 		c.dialog.set(id, adminStep{})
-		c.reply(ctx, id, welcome)
+		c.reply(ctx, id, c.startMessage())
 	default:
-		if !forwarded && isAdmin(role) && c.adminInput(ctx, id, msg.Text) {
-			return dispatcher.EndGroups
+		if !forwarded {
+			if c.redeemInput(ctx, id, msg.Text) {
+				return dispatcher.EndGroups
+			}
+			if isAdmin(role) && c.adminInput(ctx, id, msg.Text) {
+				return dispatcher.EndGroups
+			}
 		}
 		c.reply(ctx, id, "请发送文件，或使用 /start 查看帮助。")
 	}
@@ -187,10 +199,23 @@ func (c *command) callback(ctx *ext.Context, u *ext.Update) error {
 	if !ok {
 		return dispatcher.EndGroups
 	}
-	if string(q.Data) == "check" {
-		c.reply(ctx, q.UserID, "✅ 已通过频道验证。\n"+welcome)
-	} else {
-		c.admin(ctx, q.UserID, role, string(q.Data))
+	data := string(q.Data)
+	switch data {
+	case "check":
+		c.reply(ctx, q.UserID, "✅ 已通过频道验证。\n"+c.startMessage())
+	case "cancel":
+		c.dialog.set(q.UserID, adminStep{})
+		if isAdmin(role) {
+			c.reply(ctx, q.UserID, "操作已取消。", row(button("返回管理面板", "panel")))
+		} else {
+			c.reply(ctx, q.UserID, "操作已取消。")
+		}
+	case "me":
+		c.me(ctx, q.UserID)
+	case "redeem":
+		c.askRedeem(ctx, q.UserID)
+	default:
+		c.admin(ctx, q.UserID, role, data)
 	}
 	return dispatcher.EndGroups
 }

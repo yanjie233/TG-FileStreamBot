@@ -19,7 +19,7 @@ import (
 	"go.uber.org/zap"
 )
 
-const Version = "3.2.0-Pro"
+const Version = "3.2.0-Ultra"
 
 var ValueOf = &config{}
 

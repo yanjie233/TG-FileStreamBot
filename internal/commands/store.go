@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"strconv"
 	"time"
 
 	_ "github.com/glebarez/go-sqlite"
@@ -33,9 +34,32 @@ func openStore(path string, owner int64) (*store, error) {
     );
     CREATE TABLE IF NOT EXISTS roles (
     id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('admin','banned'))
+    );
+    CREATE TABLE IF NOT EXISTS premium (
+        id INTEGER PRIMARY KEY, until INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS usage (
+        id INTEGER NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(id, day)
+    );
+    CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY, value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS cdk (
+        code TEXT PRIMARY KEY, days INTEGER NOT NULL, created_by INTEGER NOT NULL, created_at INTEGER NOT NULL,
+        used_by INTEGER, used_at INTEGER
     )`); err != nil {
 		db.Close()
 		return nil, err
+	}
+	for key, value := range map[string]string{
+		"daily_limit":  strconv.Itoa(defaultDailyLimit),
+		"weekly_limit": strconv.Itoa(defaultWeeklyLimit),
+		"announcement": defaultAnnouncement,
+	} {
+		if _, err = db.Exec(`INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)`, key, value); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	return &store{DB: db, owner: owner}, nil
 }
