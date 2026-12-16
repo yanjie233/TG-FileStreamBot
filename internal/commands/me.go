@@ -134,9 +134,14 @@ func (c *command) handleMedia(ctx *ext.Context, u *ext.Update, id int64) error {
 			return dispatcher.EndGroups
 		}
 	}
-	if sendLink(ctx, u, id) && free {
-		if err := c.db.addUsage(id, now); err != nil {
-			c.log.Warn("记录上传次数失败", zap.Error(err))
+	if sendLink(ctx, u, id) {
+		if err := c.db.addAccepted(now); err != nil {
+			c.log.Warn("记录今日接收文件数失败", zap.Error(err))
+		}
+		if free {
+			if err := c.db.addUsage(id, now); err != nil {
+				c.log.Warn("记录上传次数失败", zap.Error(err))
+			}
 		}
 	}
 	return dispatcher.EndGroups

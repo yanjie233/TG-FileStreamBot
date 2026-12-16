@@ -13,7 +13,13 @@ import (
 )
 
 func (c *command) about(ctx context.Context, id int64) {
-	active, total, err := c.db.stats(time.Now())
+	now := time.Now()
+	active, total, err := c.db.stats(now)
+	if err != nil {
+		c.failed(ctx, id, err)
+		return
+	}
+	dailyAccepted, err := c.db.dailyAccepted(now)
 	if err != nil {
 		c.failed(ctx, id, err)
 		return
@@ -36,5 +42,7 @@ func (c *command) about(ctx context.Context, id int64) {
 
 👥 用户统计
   近30天活跃: %d
-  总使用人数: %d`, config.Version, runtime.NumCPU(), memory, runtime.NumGoroutine(), active, total))
+  总使用人数: %d
+
+📥 今日已接受 %d 个文件`, config.Version, runtime.NumCPU(), memory, runtime.NumGoroutine(), active, total, dailyAccepted))
 }

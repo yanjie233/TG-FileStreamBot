@@ -41,6 +41,9 @@ func openStore(path string, owner int64) (*store, error) {
     CREATE TABLE IF NOT EXISTS usage (
         id INTEGER NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(id, day)
     );
+    CREATE TABLE IF NOT EXISTS accepted (
+        day TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY, value TEXT NOT NULL
     );

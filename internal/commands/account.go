@@ -125,6 +125,21 @@ func (s *store) usage(id int64, now time.Time) (daily, weekly int, err error) {
 	return
 }
 
+func (s *store) dailyAccepted(now time.Time) (int64, error) {
+	var total int64
+	err := s.QueryRow(`SELECT COALESCE(count,0) FROM accepted WHERE day=?`, dayKey(now)).Scan(&total)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return total, err
+}
+
+func (s *store) addAccepted(now time.Time) error {
+	_, err := s.Exec(`INSERT INTO accepted(day,count) VALUES(?,1)
+        ON CONFLICT(day) DO UPDATE SET count=count+1`, dayKey(now))
+	return err
+}
+
 func (s *store) addUsage(id int64, now time.Time) error {
 	tx, err := s.Begin()
 	if err != nil {

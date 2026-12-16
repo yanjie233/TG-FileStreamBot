@@ -8,9 +8,14 @@ import (
 
 func TestAboutMatchesLayoutAndCounts(t *testing.T) {
 	c := newChat(t)
-	c.say(2, "/About", nil)
 	c.joined = true
 	if err := c.db.touch(4, time.Now().Add(-31*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.db.addAccepted(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.db.addAccepted(time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	want := regexp.MustCompile(`^🤖 关于本机器人
@@ -24,7 +29,9 @@ func TestAboutMatchesLayoutAndCounts(t *testing.T) {
 
 👥 用户统计
   近30天活跃: 1
-  总使用人数: 2$`)
+  总使用人数: 2
+
+📥 今日已接受 2 个文件$`)
 	for _, msg := range []string{"/About", "/about", "/ABOUT@demo_bot"} {
 		c.say(3, msg, nil)
 		if !want.MatchString(c.last().Message) {
