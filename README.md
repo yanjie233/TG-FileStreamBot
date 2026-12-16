@@ -28,9 +28,9 @@
       
 ### 🛠️ 自动化一键安装
 
-**3.2.0-Ultra 是深度管理版（测试发布），主要面向公共机器人；如需简单管理请选择 3.2.0-Pro，自用或不需要管理功能请选择 3.2.0。**
+**3.2.0-Ultra 是深度管理版（正式版），主要面向公共机器人；如需简单管理请选择 3.2.0-Pro，自用或不需要管理功能请选择 3.2.0。**
 
-下载：[3.2.0-Ultra 深度管理版（测试）](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0-Ultra) · [3.2.0-Pro 管理版](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0-Pro) · [3.2.0 普通版](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0)
+下载：[3.2.0-Ultra 深度管理版（正式版）](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0-Ultra) · [3.2.0-Pro 管理版](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0-Pro) · [3.2.0 普通版](https://github.com/yanjie233/TG-FileStreamBot/releases/tag/3.2.0)
 
 Linux（Debian / Ubuntu / Alpine）可运行以下任一命令，选择安装 FSB，再选 `1` Pro 管理版、`2` 普通版或 `3` Ultra 深度管理版：
 
@@ -45,7 +45,7 @@ wget -qO- https://raw.githubusercontent.com/yanjie233/TG-FileStreamBot/main/cn_i
 
 脚本默认保留已安装的版本类型。切换版本时，请先备份 `/etc/fsb`，运行 `FSB_EDITION=pro bash cn_install.sh install`、`FSB_EDITION=standard bash cn_install.sh install` 或 `FSB_EDITION=ultra bash cn_install.sh install`，检查配置后再启动。macOS 和 Windows 请从上方发布页面下载对应架构的二进制文件。
 
-### Ultra 功能说明（3.2.0-Ultra，测试）
+### Ultra 功能说明（3.2.0-Ultra，正式版）
 
 Ultra 在 Pro 全部功能基础上新增日/周限额、用户组、高级版与兑换码机制：
 

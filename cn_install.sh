@@ -248,7 +248,7 @@ select_release() {
             *)
                 info "1) ${PRO_TAG} 管理版（需管理员 ID、关注频道）"
                 info "2) ${STANDARD_TAG} 普通版（无管理功能）"
-                info "3) ${ULTRA_TAG} 深度管理版（测试，日/周限额、高级版与 CDK）"
+                info "3) ${ULTRA_TAG} 深度管理版（日/周限额、高级版与 CDK）"
                 choice=$(prompt_input "选择版本" "1")
                 ;;
         esac
