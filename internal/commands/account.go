@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -56,8 +57,14 @@ func (s *store) account(id int64, now time.Time) (account, error) {
 }
 
 func (s *store) setting(key string) (string, error) {
+	return settingFrom(s.DB, key)
+}
+
+func settingFrom(q interface {
+	QueryRow(string, ...any) *sql.Row
+}, key string) (string, error) {
 	var value string
-	err := s.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&value)
+	err := q.QueryRow(`SELECT value FROM settings WHERE key=?`, key).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -71,7 +78,13 @@ func (s *store) setSetting(key, value string) error {
 }
 
 func (s *store) limit(key string, fallback int) (int, error) {
-	raw, err := s.setting(key)
+	return limitFrom(s.DB, key, fallback)
+}
+
+func limitFrom(q interface {
+	QueryRow(string, ...any) *sql.Row
+}, key string, fallback int) (int, error) {
+	raw, err := settingFrom(q, key)
 	if err != nil || raw == "" {
 		return fallback, err
 	}
@@ -120,9 +133,7 @@ func weekStart(t time.Time) time.Time {
 }
 
 func (s *store) usage(id int64, now time.Time) (daily, weekly int, err error) {
-	err = s.QueryRow(`SELECT COALESCE(SUM(CASE WHEN day=? THEN count ELSE 0 END),0), COALESCE(SUM(count),0)
-        FROM usage WHERE id=? AND day>=?`, dayKey(now), id, dayKey(weekStart(now))).Scan(&daily, &weekly)
-	return
+	return s.usageCounts(s.DB, id, now)
 }
 
 func (s *store) dailyAccepted(now time.Time) (int64, error) {
@@ -151,6 +162,74 @@ func (s *store) addUsage(id int64, now time.Time) error {
 		return err
 	}
 	if _, err = tx.Exec(`DELETE FROM usage WHERE id=? AND day<?`, id, dayKey(weekStart(now))); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *store) usageCounts(q interface {
+	QueryRow(string, ...any) *sql.Row
+}, id int64, now time.Time) (daily, weekly int, err error) {
+	err = q.QueryRow(`SELECT
+        COALESCE(SUM(CASE WHEN day=? THEN count ELSE 0 END),0), COALESCE(SUM(count),0)
+        FROM usage WHERE id=? AND day>=?`, dayKey(now), id, dayKey(weekStart(now))).Scan(&daily, &weekly)
+	return
+}
+
+func (s *store) reserveUsage(id int64, now time.Time) (bool, string, error) {
+	tx, err := s.Begin()
+	if err != nil {
+		return false, "", err
+	}
+	defer tx.Rollback()
+
+	daily, weekly, err := s.usageCounts(tx, id, now)
+	if err != nil {
+		return false, "", err
+	}
+	dailyLimit, err := limitFrom(tx, "daily_limit", defaultDailyLimit)
+	if err != nil {
+		return false, "", err
+	}
+	weeklyLimit, err := limitFrom(tx, "weekly_limit", defaultWeeklyLimit)
+	if err != nil {
+		return false, "", err
+	}
+	if daily >= dailyLimit {
+		return false, fmt.Sprintf("今日上传已达限额（%d/%d），请明天再试。", daily, dailyLimit), nil
+	}
+	if weekly >= weeklyLimit {
+		return false, fmt.Sprintf("本周上传已达限额（%d/%d），请下周再试。", weekly, weeklyLimit), nil
+	}
+	if _, err = tx.Exec(`INSERT INTO usage(id,day,count) VALUES(?,?,1)
+        ON CONFLICT(id,day) DO UPDATE SET count=count+1`, id, dayKey(now)); err != nil {
+		return false, "", err
+	}
+	if _, err = tx.Exec(`DELETE FROM usage WHERE id=? AND day<?`, id, dayKey(weekStart(now))); err != nil {
+		return false, "", err
+	}
+	if err = tx.Commit(); err != nil {
+		return false, "", err
+	}
+	return true, "", nil
+}
+
+func (s *store) commitUsage(id int64, now time.Time) error {
+	_, err := s.Exec(`INSERT INTO usage(id,day,count) VALUES(?,?,1)
+        ON CONFLICT(id,day) DO UPDATE SET count=count+1`, id, dayKey(now))
+	return err
+}
+
+func (s *store) releaseUsage(id int64, now time.Time) error {
+	tx, err := s.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(`UPDATE usage SET count=count-1 WHERE id=? AND day=? AND count>0`, id, dayKey(now)); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`DELETE FROM usage WHERE id=? AND day=? AND count<=0`, id, dayKey(now)); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -69,6 +71,70 @@ func TestQuotaSettingsAndUsageWindows(t *testing.T) {
 	daily, weekly, _ = s.usage(7, monday)
 	if daily != 1 || weekly != 1 {
 		t.Fatalf("new week usage %d/%d", daily, weekly)
+	}
+}
+
+func TestUsageReservationsEnforceLimitsAndReleaseFailures(t *testing.T) {
+	s := testStore(t, filepath.Join(t.TempDir(), "users.db"))
+	if err := s.setLimit("daily_limit", 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.setLimit("weekly_limit", 3); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.Local)
+	for i := 0; i < 2; i++ {
+		reserved, notice, err := s.reserveUsage(7, now)
+		if err != nil || !reserved || notice != "" {
+			t.Fatalf("reservation %d: reserved=%v notice=%q err=%v", i, reserved, notice, err)
+		}
+	}
+	reserved, notice, err := s.reserveUsage(7, now)
+	if err != nil || reserved || !strings.Contains(notice, "今日上传已达限额（2/2）") {
+		t.Fatalf("daily limit: reserved=%v notice=%q err=%v", reserved, notice, err)
+	}
+	if err := s.releaseUsage(7, now); err != nil {
+		t.Fatal(err)
+	}
+	if reserved, _, err = s.reserveUsage(7, now); err != nil || !reserved {
+		t.Fatalf("released slot not reusable: reserved=%v err=%v", reserved, err)
+	}
+	if err := s.setLimit("daily_limit", 10); err != nil {
+		t.Fatal(err)
+	}
+	if reserved, notice, err = s.reserveUsage(7, now.AddDate(0, 0, 1)); err != nil || !reserved {
+		t.Fatalf("next day reservation: reserved=%v notice=%q err=%v", reserved, notice, err)
+	}
+	if reserved, notice, err = s.reserveUsage(7, now.AddDate(0, 0, 1)); err != nil || reserved || !strings.Contains(notice, "本周上传已达限额（3/3）") {
+		t.Fatalf("weekly limit: reserved=%v notice=%q err=%v", reserved, notice, err)
+	}
+}
+
+func TestConcurrentUsageReservationsCannotExceedLimit(t *testing.T) {
+	s := testStore(t, filepath.Join(t.TempDir(), "users.db"))
+	if err := s.setLimit("daily_limit", 10); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.Local)
+	var wg sync.WaitGroup
+	var accepted atomic.Int32
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			reserved, _, err := s.reserveUsage(7, now)
+			if err != nil {
+				t.Errorf("reserve: %v", err)
+				return
+			}
+			if reserved {
+				accepted.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if got := accepted.Load(); got != 10 {
+		t.Fatalf("accepted %d concurrent reservations, want exactly 10", got)
 	}
 }
 

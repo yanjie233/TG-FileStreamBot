@@ -112,36 +112,32 @@ func (c *command) handleMedia(ctx *ext.Context, u *ext.Update, id int64) error {
 	}
 	free := acc.group == "free"
 	if free {
-		daily, weekly, err := c.db.usage(id, now)
+		// Reserve one quota slot before forwarding. Counting only after sendLink
+		// allows concurrent updates to overrun the daily/weekly cap.
+		reserved, notice, err := c.db.reserveUsage(id, now)
 		if err != nil {
 			c.failed(ctx, id, err)
 			return dispatcher.EndGroups
 		}
-		dailyLimit, weeklyLimit, err := c.db.limits()
-		if err != nil {
-			c.failed(ctx, id, err)
-			return dispatcher.EndGroups
-		}
-		var notice string
-		if daily >= dailyLimit {
-			notice = fmt.Sprintf("今日上传已达限额（%d/%d），请明天再试。", daily, dailyLimit)
-		} else if weekly >= weeklyLimit {
-			notice = fmt.Sprintf("本周上传已达限额（%d/%d），请下周再试。", weekly, weeklyLimit)
-		}
-		if notice != "" {
+		if !reserved {
 			c.reply(ctx, id, notice+"\n发送 /me 查看使用情况，或使用兑换码开通高级版解锁无限制。",
 				row(button("👤 我的信息", "me"), button("🎟 兑换码", "redeem")))
 			return dispatcher.EndGroups
 		}
+		defer func() {
+			if err := c.db.releaseUsage(id, now); err != nil {
+				c.log.Warn("释放上传限额预留失败", zap.Error(err))
+			}
+		}()
 	}
 	if sendLink(ctx, u, id) {
-		if err := c.db.addAccepted(now); err != nil {
-			c.log.Warn("记录今日接收文件数失败", zap.Error(err))
-		}
 		if free {
-			if err := c.db.addUsage(id, now); err != nil {
+			if err := c.db.commitUsage(id, now); err != nil {
 				c.log.Warn("记录上传次数失败", zap.Error(err))
 			}
+		}
+		if err := c.db.addAccepted(now); err != nil {
+			c.log.Warn("记录今日接收文件数失败", zap.Error(err))
 		}
 	}
 	return dispatcher.EndGroups
